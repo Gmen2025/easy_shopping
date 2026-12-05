@@ -373,8 +373,16 @@ income allocations. Store dashboards list catalog products and store-specific
 stock; admin edits notify linked owners through the website inbox and mobile
 push where available. Shared catalog edits do not change store-specific prices.
 
-The admin account directory filters **All / AdduGenet-owned / Independent** and
-**Stores / owners / Drivers**, and searches both the business and linked user.
+The admin account directory shows approval totals and account-level payout eligibility,
+filters **All / AdduGenet-owned / Independent** and **Stores / Drivers**, and
+searches account IDs, the business and linked user. The account action menu links
+to the selected profile, ownership/payout settings and notification form, and
+provides approval, rejection, suspension, reactivation and account history.
+Rejection reasons are mandatory and visible only to admins. Suspended stores
+cannot receive new orders or payout requests; existing orders are not cancelled.
+History shows the latest 200 changes recorded after deployment. New
+payout requests require an approved, independent, non-suspended account with payout access enabled;
+balance and payment review are separate, and existing payouts remain unchanged.
 Tap any account to open its full business workspace: overview, profile, owner
 locations, orders, assignments, fulfillment products and reviews for stores;
 delivery queue/offers, completed deliveries, ride trip/offers/payments and the

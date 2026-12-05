@@ -6,12 +6,14 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import baseUrl from "../../assets/common/baseUrl";
 import { getDatabaseNameFromStorage } from "../../assets/common/databaseConfig";
+import AccountReasonModal from "./AccountReasonModal";
 
 const Drivers = ({ navigation }) => {
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
   const [selectedDb, setSelectedDb] = useState("E_Shopping");
+  const [reasonTarget, setReasonTarget] = useState(null);
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
@@ -40,11 +42,9 @@ const Drivers = ({ navigation }) => {
   const normalizeDriverAfterAccess = (item, action, responseData) => {
     const nextItem = { ...item, ...(responseData || {}) };
 
-    if (action === "unsuspend") {
+    if (action === "reinstate") {
       nextItem.isSuspended = false;
       nextItem.suspended = false;
-      nextItem.approvalStatus = "approved";
-      nextItem.status = "approved";
     }
 
     if (action === "suspend") {
@@ -57,45 +57,16 @@ const Drivers = ({ navigation }) => {
     return nextItem;
   };
 
-  const updateDriverAccess = async (driver, action) => {
+  const updateDriverAccess = async (driver, action, reason = "") => {
     setUpdatingId(driver._id);
     try {
       const token = await AsyncStorage.getItem("token");
       const currentDb = await getDatabaseNameFromStorage();
-      const candidateActions = action === "suspend"
-        ? ["suspend", "deny"]
-        : action === "unsuspend"
-          ? ["unsuspend", "approve", "recover"]
-          : [action];
-
-      let lastError = null;
-      let response = null;
-
-      for (const candidateAction of candidateActions) {
-        try {
-          response = await axios.put(
-            `${baseUrl}drivers/${driver._id}/${candidateAction}`,
-            { databaseName: currentDb },
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                "x-database-name": currentDb,
-              },
-            }
-          );
-          break;
-        } catch (error) {
-          lastError = error;
-          const status = error?.response?.status;
-          if (![404, 405, 400].includes(status)) {
-            throw error;
-          }
-        }
-      }
-
-      if (!response) {
-        throw lastError || new Error("Unable to update driver access right now.");
-      }
+      const response = await axios.put(
+        `${baseUrl}drivers/${driver._id}/${action}`,
+        { databaseName: currentDb, ...(["deny", "suspend"].includes(action) ? { reason } : {}) },
+        { headers: { Authorization: `Bearer ${token}`, "x-database-name": currentDb } }
+      );
 
       const responseDriver = response.data?.driver || response.data?.data || null;
       setDrivers((current) => current.map((item) => item._id === driver._id ? normalizeDriverAfterAccess(item, action, responseDriver) : item));
@@ -146,15 +117,7 @@ const Drivers = ({ navigation }) => {
     );
   };
 
-  const getEffectiveSuspension = (item) => {
-    const approvalStatus = item?.approvalStatus || "approved";
-
-    if (approvalStatus === "approved") {
-      return false;
-    }
-
-    return Boolean(item?.isSuspended);
-  };
+  const getEffectiveSuspension = (item) => Boolean(item?.isSuspended);
 
   const getDriverStatus = (item) => {
     if (getEffectiveSuspension(item)) return "suspended";
@@ -230,8 +193,8 @@ const Drivers = ({ navigation }) => {
         <View style={styles.actions}>
           {!isSuspended && status !== "approved" ? <TouchableOpacity accessibilityLabel={`Approve ${item.name}`} style={styles.approveButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "approve")}><Icon name="check" size={16} color="#ffffff" /></TouchableOpacity> : null}
           {!isSuspended && status === "denied" ? <TouchableOpacity accessibilityLabel={`Recover ${item.name}`} style={styles.recoverButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "recover")}><Icon name="undo" size={16} color="#ffffff" /></TouchableOpacity> : null}
-          {!isSuspended && status !== "denied" ? <TouchableOpacity accessibilityLabel={`Deny ${item.name}`} style={styles.denyButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "deny")}><Icon name="ban" size={16} color="#ffffff" /></TouchableOpacity> : null}
-          {isSuspended ? <TouchableOpacity accessibilityLabel={`Unsuspend ${item.name}`} style={styles.recoverButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "unsuspend")}><Icon name="toggle-on" size={16} color="#ffffff" /></TouchableOpacity> : <TouchableOpacity accessibilityLabel={`Suspend ${item.name}`} style={styles.denyButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "suspend")}><Icon name="pause" size={16} color="#ffffff" /></TouchableOpacity>}
+          {!isSuspended && status !== "denied" ? <TouchableOpacity accessibilityLabel={`Deny ${item.name}`} style={styles.denyButton} disabled={updatingId === item._id} onPress={() => setReasonTarget({ item, action: "deny" })}><Icon name="ban" size={16} color="#ffffff" /></TouchableOpacity> : null}
+          {isSuspended ? <TouchableOpacity accessibilityLabel={`Unsuspend ${item.name}`} style={styles.recoverButton} disabled={updatingId === item._id} onPress={() => updateDriverAccess(item, "reinstate")}><Icon name="toggle-on" size={16} color="#ffffff" /></TouchableOpacity> : <TouchableOpacity accessibilityLabel={`Suspend ${item.name}`} style={styles.denyButton} disabled={updatingId === item._id} onPress={() => setReasonTarget({ item, action: "suspend" })}><Icon name="pause" size={16} color="#ffffff" /></TouchableOpacity>}
           <TouchableOpacity accessibilityLabel={`Delete ${item.name}`} style={styles.deleteButton} disabled={updatingId === item._id} onPress={() => deleteDriver(item)}><Icon name="trash" size={16} color="#ffffff" /></TouchableOpacity>
         </View>
       </View>
@@ -243,7 +206,7 @@ const Drivers = ({ navigation }) => {
   }
 
   return (
-    <FlatList
+    <View style={{ flex: 1 }}><FlatList
       contentContainerStyle={drivers.length ? styles.list : styles.emptyList}
       data={drivers}
       keyExtractor={(item) => item._id}
@@ -251,7 +214,11 @@ const Drivers = ({ navigation }) => {
       onRefresh={loadDrivers}
       refreshing={loading}
       ListEmptyComponent={<Text style={styles.emptyText}>No drivers found.</Text>}
-    />
+    /><AccountReasonModal target={reasonTarget} onCancel={() => setReasonTarget(null)} onConfirm={(reason) => {
+      const target = reasonTarget;
+      setReasonTarget(null);
+      updateDriverAccess(target.item, target.action, reason);
+    }} /></View>
   );
 };
 

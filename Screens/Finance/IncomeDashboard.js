@@ -413,8 +413,10 @@ export default function IncomeDashboard({ navigation, route }) {
               unreserved admin review.
             </Text>
             <Text>
-              Payout requests{" "}
-              {data.account.payoutsEnabled ? "enabled" : "disabled by admin"}.
+              Payout eligibility:{" "}
+              {data.account.payoutEligibility
+                ? data.account.payoutEligibility.eligible ? "enabled" : data.account.payoutEligibility.reason
+                : "unavailable; refresh after updating the server"}.
             </Text>
             {store && (
               <Text style={styles.heading}>Request a manual payout</Text>
@@ -431,7 +433,7 @@ export default function IncomeDashboard({ navigation, route }) {
             <Button
               store={store}
               label={admin ? "Reserve manual payout" : "Request early payment"}
-              disabled={busy || !data.account.payoutsEnabled}
+              disabled={busy || !data.account.payoutEligibility?.eligible}
               onPress={submitPayout}
             />
             {admin ? (
@@ -494,7 +496,8 @@ export default function IncomeDashboard({ navigation, route }) {
                 </View>
               ))}
               <Text style={styles.note}>
-                Owned income goes entirely to AdduGenet. Independent fees are
+                The payout setting is effective only for approved, independent,
+                non-suspended accounts. Owned income goes entirely to AdduGenet. Independent fees are
                 capped at the transaction amount. Fees apply to future
                 completions, not existing balances.
               </Text>

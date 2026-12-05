@@ -45,7 +45,7 @@ function MyStack() {
       <Stack.Screen name="FinancialHealthSettings" component={FinancialHealthSettings} options={{ title: "Financial Health service" }} />
       <Stack.Screen name="FinancialManagement" component={FinancialManagement} options={{ title: "Revenue and Expense Tracker" }} />
       <Stack.Screen name="CatalogSettings" component={CatalogSettings} options={{ title: "Catalog pricing" }} />
-      <Stack.Screen name="FinanceAccounts" component={FinanceAccounts} options={{ title: "Stores, owners & drivers" }} />
+      <Stack.Screen name="FinanceAccounts" component={FinanceAccounts} options={{ title: "Partners & accounts" }} />
       <Stack.Screen name="AdminAccount" component={AdminAccount} options={{ title: "Account business dashboard" }} />
       <Stack.Screen name="IncomeDashboard" component={IncomeDashboard} options={{ title: "Account income & controls" }} />
       <Stack.Screen name="AdminStoreAssignments" component={StoreAssignments} initialParams={{ admin: true }} options={{ title: "Store requests & rejections" }} />

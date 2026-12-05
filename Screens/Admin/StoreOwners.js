@@ -6,11 +6,13 @@ import Icon from "react-native-vector-icons/FontAwesome";
 import axios from "axios";
 import baseUrl from "../../assets/common/baseUrl";
 import { getDatabaseNameFromStorage } from "../../assets/common/databaseConfig";
+import AccountReasonModal from "./AccountReasonModal";
 
 export default function StoreOwners(props) {
   const [owners, setOwners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState("");
+  const [reasonTarget, setReasonTarget] = useState(null);
 
   const loadOwners = useCallback(async () => {
     setLoading(true);
@@ -33,14 +35,14 @@ export default function StoreOwners(props) {
 
   useFocusEffect(useCallback(() => { loadOwners(); }, [loadOwners]));
 
-  const updateAccess = async (owner, action) => {
+  const updateAccess = async (owner, action, reason = "") => {
     setUpdatingId(owner._id);
     try {
       const token = await AsyncStorage.getItem("token");
       const currentDb = await getDatabaseNameFromStorage();
       const response = await axios.put(
         `${baseUrl}stores/${owner._id}/${action}`,
-        { databaseName: currentDb },
+        { databaseName: currentDb, ...(action === "deny" ? { reason } : {}) },
         { 
           headers: { 
             Authorization: `Bearer ${token}`,
@@ -109,7 +111,7 @@ export default function StoreOwners(props) {
       <View style={styles.actions}>
         {status !== "approved" ? <Action icon="check" color="#0f766e" label={`Approve ${item.name}`} disabled={updatingId === item._id} onPress={() => updateAccess(item, "approve")} /> : null}
         {status === "denied" ? <Action icon="undo" color="#2563eb" label={`Recover ${item.name}`} disabled={updatingId === item._id} onPress={() => updateAccess(item, "recover")} /> : null}
-        {status !== "denied" ? <Action icon="ban" color="#b91c1c" label={`Deny ${item.name}`} disabled={updatingId === item._id} onPress={() => updateAccess(item, "deny")} /> : null}
+        {status !== "denied" ? <Action icon="ban" color="#b91c1c" label={`Deny ${item.name}`} disabled={updatingId === item._id} onPress={() => setReasonTarget({ item, action: "deny" })} /> : null}
         <Action icon="trash" color="#4b5563" label={`Delete ${item.name}`} disabled={updatingId === item._id} onPress={() => deleteOwner(item)} />
       </View>
     </View>;
@@ -137,6 +139,11 @@ export default function StoreOwners(props) {
         refreshing={loading}
         ListEmptyComponent={<Text style={styles.empty}>No store owners found.</Text>}
       />
+      <AccountReasonModal target={reasonTarget} onCancel={() => setReasonTarget(null)} onConfirm={(reason) => {
+        const target = reasonTarget;
+        setReasonTarget(null);
+        updateAccess(target.item, target.action, reason);
+      }} />
     </View>
   );
 }

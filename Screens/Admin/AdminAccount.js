@@ -12,7 +12,7 @@ const display = (value) => value == null || value === "" ? "Not provided" : type
 
 export default function AdminAccount({ navigation, route }) {
   const { kind, accountId } = route.params || {};
-  const [view, setView] = useState("dashboard");
+  const [view, setView] = useState(["profile", "notify"].includes(route.params?.view) ? route.params.view : "dashboard");
   const [period, setPeriod] = useState("weekly");
   const [profile, setProfile] = useState(null);
   const [data, setData] = useState(null);
