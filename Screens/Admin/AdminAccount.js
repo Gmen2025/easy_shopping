@@ -1,10 +1,11 @@
 import React, { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Picker } from "@react-native-picker/picker";
 import { useFocusEffect } from "@react-navigation/native";
 import Icon from "react-native-vector-icons/FontAwesome";
 import { financeError, financeRequest, operatorRequest } from "../../assets/common/finance";
 import { businessPath, validateBusiness } from "../../assets/common/operatorWorkspace";
+import getImageUrl, { FALLBACK_IMAGE_URL } from "../../assets/common/getImageUrl";
 
 const periods = ["daily", "weekly", "monthly", "quarterly", "yearly"];
 const label = (key) => key.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase());
@@ -15,22 +16,25 @@ export default function AdminAccount({ navigation, route }) {
   const [view, setView] = useState(["profile", "notify"].includes(route.params?.view) ? route.params.view : "dashboard");
   const [period, setPeriod] = useState("weekly");
   const [profile, setProfile] = useState(null);
-  const [data, setData] = useState(null);
+  const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatedAt, setUpdatedAt] = useState(null);
+  const [expandedAssignments, setExpandedAssignments] = useState({});
   const revision = useRef(0);
   const load = useCallback(async () => {
     const current = ++revision.current;
-    setLoading(true); setError(""); setData(null);
+    setLoading(true); setError(""); setResult(null);
     try {
       const [account, business] = await Promise.all([
         operatorRequest(businessPath(kind, accountId, "profile")),
         ["notify", "add"].includes(view) ? Promise.resolve(null) : operatorRequest(businessPath(kind, accountId, view)),
       ]);
       if (current !== revision.current) return;
-      setProfile(validateBusiness(account, "profile"));
-      setData(business === null ? null : validateBusiness(business, view, kind));
+      const validatedProfile = validateBusiness(account, "profile");
+      const validatedData = business === null ? null : validateBusiness(business, view, kind);
+      setProfile(validatedProfile);
+      setResult({ kind, accountId, view, data: validatedData });
       setUpdatedAt(new Date());
     } catch (failure) { if (current === revision.current) { setProfile(null); setError(financeError(failure)); } }
     finally { if (current === revision.current) setLoading(false); }
@@ -40,9 +44,11 @@ export default function AdminAccount({ navigation, route }) {
     ...(kind === "store" ? [["assignments", "Store assignments"], ["fulfillment", "Fulfillment products"], ["reviews", "Reviews"], ["add", "Add products"]]
       : [["queue", "Delivery queue"], ["available-deliveries", "Delivery offers"], ["completed-today", "Completed today"], ["rides", "Ride dashboard"], ["wallet", "Commission wallet"]]),
     ["notify", "Send notification"]];
+  const isCurrent = result?.kind === kind && result?.accountId === accountId && result?.view === view;
+  const data = isCurrent ? result.data : null;
   const orders = view === "dashboard" && data
     ? kind === "store" ? [...data.activeOrders, ...data.recentOrders.filter((order) => !data.activeOrders.some((active) => active._id === order._id))] : data.recentDeliveries
-    : view === "assignments" ? data : data?.queue || data?.orders;
+    : data?.queue || data?.orders;
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.pageHeading}>
       {kind === "store" && <TouchableOpacity style={styles.backButton} accessibilityLabel="Go back" onPress={() => navigation.goBack()}>
@@ -77,9 +83,9 @@ export default function AdminAccount({ navigation, route }) {
         <Text style={styles.buttonText}>{loading ? "Refreshing..." : "Refresh"}</Text>
       </TouchableOpacity>
     </View> : <TouchableOpacity style={styles.button} disabled={loading} onPress={load}><Text>Refresh dashboard</Text></TouchableOpacity>}
-    {loading && <ActivityIndicator />}
+    {(loading || (!isCurrent && !error)) && <ActivityIndicator />}
     {error ? <Text style={styles.error}>{error}</Text> : null}
-    {!loading && !error && profile && <>
+    {!loading && !error && profile && isCurrent && <>
       {view === "notify" && <NotificationForm key={`${kind}:${accountId}`} kind={kind} accountId={accountId} />}
       {view === "add" && <View>
         <TouchableOpacity style={styles.button} onPress={() => navigation.navigate("ProductForm", { storeId: accountId })}><Text>Create product for {profile.account.name}</Text></TouchableOpacity>
@@ -99,7 +105,24 @@ export default function AdminAccount({ navigation, route }) {
         {profile.locations.map((store) => <TouchableOpacity key={store._id} style={styles.button}
           onPress={() => navigation.push("AdminAccount", { kind: "store", accountId: store._id })}><Text>{store.name}: open location dashboard</Text></TouchableOpacity>)}
       </>}
-      {["dashboard", "queue", "completed-today", "available-deliveries", "assignments"].includes(view) && <>
+      {view === "assignments" && <>
+        {data.length === 0 && <Text>No store assignments.</Text>}
+        {data.map((assignment, index) => {
+          const id = assignment._id || assignment.orderId || index;
+          const key = `${accountId}:${id}`;
+          const expanded = Boolean(expandedAssignments[key]);
+          return <View style={styles.card} key={key}>
+            <TouchableOpacity style={styles.assignmentHeading} accessibilityRole="button"
+              accessibilityLabel={`Order ${id}`} accessibilityState={{ expanded }}
+              onPress={() => setExpandedAssignments((current) => ({ ...current, [key]: !current[key] }))}>
+              <Text style={styles.assignmentTitle}>Order #{String(id).slice(-6)}</Text>
+              <Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} color="#131e3a" />
+            </TouchableOpacity>
+            {expanded && <Details values={assignment} />}
+          </View>;
+        })}
+      </>}
+      {["dashboard", "queue", "completed-today", "available-deliveries"].includes(view) && <>
         {data?.driverEligibility && <Text>{data.driverEligibility.message}</Text>}
         {orders?.length === 0 && <Text>No orders or deliveries.</Text>}
         {orders?.map((order) => <View style={styles.card} key={order._id || order.orderId}><Text style={styles.title}>#{String(order._id || order.orderId).slice(-6)}</Text><Details values={order} /></View>)}
@@ -170,12 +193,25 @@ function StorePerformance({ data, period }) {
 
 function Details({ values }) {
   return <View style={styles.details}>{Object.entries(values || {}).filter(([key]) => !["__v", "success"].includes(key)).map(([key, value]) => <View key={key}>
-    {value && typeof value === "object" ? <>
+    {/^(image|images|imageUrl|logo|photo|photos|profilePhotoUrl)$/i.test(key) ? <>
+      <Text style={styles.title}>{label(key)}</Text>
+      {Array.isArray(value) ? value.length ? value.map((image, index) => <DetailImage key={index} value={image} name={label(key)} />) : <Text>None</Text>
+        : <DetailImage value={value} name={label(key)} />}
+    </> : value && typeof value === "object" ? <>
       <Text style={styles.title}>{label(key)}</Text>
       {Array.isArray(value) ? value.length ? value.map((entry, index) => entry && typeof entry === "object"
         ? <Details key={index} values={entry} /> : <Text key={index}>{display(entry)}</Text>) : <Text>None</Text> : <Details values={value} />}
     </> : <Text selectable style={styles.row}>{label(key)}: {display(value)}</Text>}
   </View>)}</View>;
+}
+
+function DetailImage({ value, name }) {
+  const [failedUrl, setFailedUrl] = useState("");
+  if (!value) return <Text>Not provided</Text>;
+  const uri = getImageUrl(value);
+  if (uri === FALLBACK_IMAGE_URL || uri === failedUrl) return <Text>Image unavailable</Text>;
+  return <Image source={{ uri }} style={styles.detailImage} resizeMode="contain" accessibilityLabel={name}
+    onError={() => setFailedUrl(uri)} />;
 }
 
 function NotificationForm({ kind, accountId }) {
@@ -241,6 +277,9 @@ const styles = StyleSheet.create({
   note: { color: "#475569", marginVertical: 10 }, error: { color: "#b91c1c", margin: 10 },
   button: { padding: 12, marginVertical: 6, backgroundColor: "#ccfbf1", borderRadius: 8 },
   card: { backgroundColor: "#fff", padding: 16, marginVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: "#dfe5ef" },
+  assignmentHeading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44 },
+  assignmentTitle: { fontSize: 16, fontWeight: "700", color: "#131e3a", flexShrink: 1 },
+  detailImage: { width: 120, height: 120, marginVertical: 8, borderRadius: 8, backgroundColor: "#eef1f6" },
   pageHeading: { flexDirection: "row", alignItems: "center", gap: 12 },
   backButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
   accountName: { color: "#131e3a", fontSize: 18, fontWeight: "700", marginVertical: 8 },
